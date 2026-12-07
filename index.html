@@ -479,6 +479,21 @@ html,body{overscroll-behavior:none}
  @keyframes splashBar{from{width:0}to{width:100%}}
 }
 @media(prefers-reduced-motion:reduce){.splash-bar i{width:100%}}
+/* ============ V17 TABBAR HARD PIN + SLIDING INDICATOR ============ */
+/* The bar is pinned by CSS alone: fixed to the bottom edge of the layout
+   viewport and promoted to its own compositing layer, so iOS never drops or
+   shifts it while scrolling or switching views. No script ever transforms it
+   (the old visualViewport correction could compute a stale offset mid-scroll
+   and fling the bar off-screen — that was the disappearing-nav bug). */
+.tabbar{position:fixed;left:50%;right:auto;top:auto;bottom:calc(10px + env(safe-area-inset-bottom));transform:translate(-50%,0) translateZ(0);-webkit-transform:translate(-50%,0) translateZ(0);will-change:transform;z-index:40;visibility:visible;opacity:1}
+.tab{position:relative;z-index:1}
+.plus-wrap{position:relative;z-index:1}
+.tab.active{background:transparent}
+.tab-glider{position:absolute;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--field);z-index:0;opacity:0;pointer-events:none}
+@media(prefers-reduced-motion:no-preference){
+ .tab-glider{transition:left .5s var(--spring-b),width .5s var(--spring-b),top .5s var(--spring-b),height .5s var(--spring-b),opacity .25s ease,transform .18s ease}
+ .tab-glider.press{transform:scale(.93)}
+}
 </style>
 </head>
 <body>
@@ -667,7 +682,7 @@ html,body{overscroll-behavior:none}
     <div id="wipeMsg" class="note"></div>
   </div>
 
-  <p class="note" style="text-align:center;margin-top:18px;color:var(--faint);font-size:12.5px">Daykeep・v31・2026-12-07 11:34</p>
+  <p class="note" style="text-align:center;margin-top:18px;color:var(--faint);font-size:12.5px">Daykeep・v32・2026-12-07 11:55</p>
 
 </section>
 </div>
@@ -676,6 +691,7 @@ html,body{overscroll-behavior:none}
 
 <!-- TABBAR -->
 <nav class="tabbar" aria-label="主導覽">
+  <span class="tab-glider" aria-hidden="true"></span>
   <button class="tab active" data-tab="home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.8"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.8"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.8"/></svg>總覽</button>
   <button class="tab" data-tab="subs"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><rect x="2.5" y="5.5" width="19" height="13" rx="3"/><path d="M2.5 10h19"/></svg>訂閱</button>
   <div class="plus-wrap"><button class="plus" data-open-add aria-label="新增訂閱"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg></button></div>
@@ -1145,7 +1161,7 @@ function makeDraggable(sheet){
 
 /* views */
 var VIEWS={home:'view-home',subs:'view-subs',todos:'view-todos',stats:'view-stats',settings:'view-settings'};
-function gotoView(n){Object.keys(VIEWS).forEach(function(k){$(VIEWS[k]).hidden=k!==n});document.querySelectorAll('.tab').forEach(function(t){var tn=t.getAttribute('data-tab');t.classList.toggle('active',tn===n||(n==='todos'&&tn==='settings'))});if(n==='settings'){var rd=$('remindDays');if(rd)rd.value=String(settings.remindDays);renderNotifyStatus();renderSafeStatus()}var vv=$(VIEWS[n]);if(vv){vv.classList.remove('vin');void vv.offsetWidth;vv.classList.add('vin')}buzz(5);window.scrollTo(0,0)}
+function gotoView(n){Object.keys(VIEWS).forEach(function(k){$(VIEWS[k]).hidden=k!==n});document.querySelectorAll('.tab').forEach(function(t){var tn=t.getAttribute('data-tab');t.classList.toggle('active',tn===n||(n==='todos'&&tn==='settings'))});if(n==='settings'){var rd=$('remindDays');if(rd)rd.value=String(settings.remindDays);renderNotifyStatus();renderSafeStatus()}var vv=$(VIEWS[n]);if(vv){vv.classList.remove('vin');void vv.offsetWidth;vv.classList.add('vin')}buzz(5);window.scrollTo(0,0);moveGlider()}
 document.querySelectorAll('.tab').forEach(function(t){t.addEventListener('click',function(){gotoView(t.getAttribute('data-tab'))})});
 document.querySelectorAll('[data-goto]').forEach(function(el){el.addEventListener('click',function(e){e.preventDefault();gotoView(el.getAttribute('data-goto'))})});
 
@@ -1612,21 +1628,37 @@ function playSplash(){if(!splashEl){$('view-home').classList.add('vin');return}i
 if(splashEl)splashEl.addEventListener('click',dismissSplash);
 var btnSplashPreview=$('btnSplashPreview');if(btnSplashPreview)btnSplashPreview.addEventListener('click',function(){playSplash()});
 
-/* keep the tabbar on the visible bottom edge: in-app browsers and the mobile
-   Safari toolbar can leave the layout viewport taller than the visible area,
-   which makes a plain position:fixed bar float above the real bottom */
-(function(){
- var bar=document.querySelector('.tabbar');if(!bar)return;
- var vv=window.visualViewport;
- function pin(){
-  var dy=0;
-  if(vv){dy=Math.round(window.innerHeight-(vv.height+vv.offsetTop));if(dy<0)dy=0}
-  bar.style.transform='translate(-50%,'+(-dy)+'px)';
- }
- if(vv){vv.addEventListener('resize',pin);vv.addEventListener('scroll',pin)}
- window.addEventListener('resize',pin);window.addEventListener('orientationchange',pin);
- pin();
-})();
+/* tabbar pinning is pure CSS now (position:fixed + own layer, see V17 styles);
+   no script transforms the bar itself. This code only slides the active-tab
+   indicator under the selected tab and keeps it aligned when the viewport,
+   orientation or font size changes. */
+var tabBarEl=document.querySelector('.tabbar');
+var tabGliderEl=tabBarEl?tabBarEl.querySelector('.tab-glider'):null;
+function moveGlider(){
+ if(!tabBarEl||!tabGliderEl)return;
+ var act=tabBarEl.querySelector('.tab.active');
+ if(!act){tabGliderEl.style.opacity='0';return}
+ var first=!tabGliderEl.getAttribute('data-placed');
+ if(first)tabGliderEl.style.transition='none';
+ tabGliderEl.style.left=act.offsetLeft+'px';
+ tabGliderEl.style.top=act.offsetTop+'px';
+ tabGliderEl.style.width=act.offsetWidth+'px';
+ tabGliderEl.style.height=act.offsetHeight+'px';
+ tabGliderEl.style.opacity='1';
+ if(first){void tabGliderEl.offsetWidth;tabGliderEl.style.transition='';tabGliderEl.setAttribute('data-placed','1')}
+}
+if(tabBarEl){
+ window.addEventListener('resize',moveGlider);
+ window.addEventListener('orientationchange',moveGlider);
+ window.addEventListener('load',moveGlider);
+ if(window.visualViewport)window.visualViewport.addEventListener('resize',moveGlider);
+ if(window.MutationObserver)new MutationObserver(moveGlider).observe(document.documentElement,{attributes:true,attributeFilter:['data-font','data-theme','data-layout']});
+ tabBarEl.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('pointerdown',function(){if(tabGliderEl)tabGliderEl.classList.add('press')});
+  ['pointerup','pointercancel','pointerleave'].forEach(function(ev){t.addEventListener(ev,function(){if(tabGliderEl)tabGliderEl.classList.remove('press')})});
+ });
+ moveGlider();
+}
 
 document.querySelectorAll('.sheet').forEach(makeDraggable);
 renderThemes();renderLayouts();renderTpls();applyFont();renderAll();renderLockUI();checkLock();maybeNotifyOnOpen();playSplash();
