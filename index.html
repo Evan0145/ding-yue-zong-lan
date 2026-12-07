@@ -667,7 +667,7 @@ html,body{overscroll-behavior:none}
     <div id="wipeMsg" class="note"></div>
   </div>
 
-  <p class="note" style="text-align:center;margin-top:18px;color:var(--faint);font-size:12.5px">Daykeep・de91949・2026-12-07 10:34</p>
+  <p class="note" style="text-align:center;margin-top:18px;color:var(--faint);font-size:12.5px">Daykeep・v31・2026-12-07 11:34</p>
 
 </section>
 </div>
@@ -779,14 +779,25 @@ html,body{overscroll-behavior:none}
       <button type="button" id="gTabSim">模擬試用</button>
     </div>
     <div id="gmailRealPane">
-      <p class="desc">連你自己的 Google 帳號，只讀取信件。憑證只存這支手機，不上傳、不共享，信件在本機分類。</p>
+      <p class="desc">連你自己的 Google 帳號，只讀取信件找訂閱收據。點下方按鈕登入就好，不用貼任何東西。</p>
       <div id="gmailRealMain"></div>
       <div class="divider"></div>
-      <h4>連接設定（只需一次）</h4>
-      <label for="gClientId">你的 Google OAuth Client ID</label>
+      <h4>用自己的 Client ID</h4>
+      <p class="note" style="margin-top:0">App 內嵌了一組預設 Client ID，讓你一點就登入。如果你要用自己專案的 Client ID，貼在這裡儲存，之後登入就會改用你自己的；清空儲存則回到內嵌的預設值。</p>
+      <label for="gClientId">貼上你自己的 Google OAuth Client ID</label>
       <input id="gClientId" type="text" placeholder="xxxxx.apps.googleusercontent.com" autocomplete="off" autocapitalize="off" spellcheck="false"/>
       <div class="btns" style="margin-top:10px"><button type="button" class="btn-cancel" id="btnSaveClient">儲存 Client ID</button></div>
-      <p class="note">還沒有？到 Google Cloud Console 免費建立：建專案 → 啟用 Gmail API → OAuth 同意畫面選「外部」並把你的信箱加為測試使用者 → 建立「網頁應用程式」憑證，把本頁網址加進「已授權的 JavaScript 來源」→ 貼上產生的 Client ID。</p>
+      <p class="note" id="gClientHint"></p>
+      <h4>建立自己的 Client ID（只需做一次）</h4>
+      <ol class="steps">
+        <li>打開 <b>Google Cloud Console</b>，建立一個新專案（免費）。</li>
+        <li>在專案裡啟用 <b>Gmail API</b>：「API 和服務」→「程式庫」→ 搜尋「Gmail API」→ 按「啟用」。</li>
+        <li>設定 <b>OAuth 同意畫面</b>：使用者類型選「外部」，填好 App 名稱和你的信箱；再把你的 Gmail 信箱加入「測試使用者」。</li>
+        <li>建立憑證：「API 和服務」→「憑證」→「建立憑證」→「OAuth 用戶端 ID」，應用程式類型選「網頁應用程式」，並在「已授權的 JavaScript 來源」加入<b>這一頁的網址</b>（你現在打開 Daykeep 的那個網址）。</li>
+        <li>複製產生的 <b>Client ID</b>，貼到上方欄位，按「儲存 Client ID」。</li>
+        <li>回到最上方，按「用 Google 登入」，登入並同意唯讀授權，就連接完成了。</li>
+      </ol>
+      <p class="note">Client ID 只存這支手機，不上傳、不共享；掃描和分類也都在這支手機上進行。</p>
     </div>
     <div id="gmailSimPane" hidden>
       <p class="desc">模擬信箱，不連真實 Gmail。</p>
@@ -906,10 +917,8 @@ function applyLayout(){if(!settings.layout)settings.layout='classic';document.do
 /* data — keep same store key for compatibility */
 var TILE_COLORS=['#0f766e','#e8836b','#2563eb','#7c6cf0','#d97706','#db2777','#0891b2','#65a30d'];
 var seq=0;
-function mkSub(name,amount,cycle,off,color,mark,mc,mb){seq+=1;return{id:'s'+seq,name:name,amount:amount,cycle:cycle,kind:'paid',status:'active',isSample:true,needsCal:false,category:'其他',next:addDays(today(),off),color:color,mark:mark||name.slice(0,2),markColor:mc||'#fff',markBg:mb||color,currency:'TWD',customDays:30,trialEnd:null}}
 var AST='<svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round"><path d="M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9"/></svg>';
-var subs=[mkSub('OpenAI / ChatGPT',690,'monthly',12,'#0f766e','AI'),mkSub('Claude Pro',630,'monthly',5,'#e8836b'),mkSub('YT',310,'monthly',19,'#2563eb','YT'),mkSub('Uber',100,'monthly',5,'#65a30d','Ub','#06c167','#101012'),mkSub('其他訂閱',79,'monthly',26,'#8e8e93','其','#fff','#3a3a3c')];
-subs[1].markSvg=AST;
+var subs=[];
 var charges=[],doneTodos={},trash=[],legendInit=true,INIT_PCTS=[38,35,17,10],lastSaved='';
 var TEMPLATES=[{name:'Netflix',amount:390,cycle:'monthly',cat:'影音'},{name:'Spotify',amount:149,cycle:'monthly',cat:'音樂'},{name:'YouTube Premium',amount:199,cycle:'monthly',cat:'影音'},{name:'ChatGPT Plus',amount:690,cycle:'monthly',cat:'AI 工具'},{name:'Claude Pro',amount:630,cycle:'monthly',cat:'AI 工具'},{name:'iCloud+',amount:30,cycle:'monthly',cat:'雲端儲存'},{name:'Disney+',amount:270,cycle:'monthly',cat:'影音'},{name:'Microsoft 365',amount:2190,cycle:'yearly',cat:'其他'}];
 var STORE_KEY='dingyue-zonglan-v1';
@@ -934,6 +943,8 @@ function sanitizeSub(o,idx){
 function load(){var raw;try{raw=localStorage.getItem(STORE_KEY)}catch(e){return false}if(!raw)return false;try{var d=JSON.parse(raw);if(!d||!Array.isArray(d.subs))return false;seq=typeof d.seq==='number'?d.seq:d.subs.length;legendInit=!!d.legendInit;subs=d.subs.map(sanitizeSub).filter(Boolean);charges=(Array.isArray(d.charges)?d.charges:[]).map(function(c){if(!c||typeof c.name!=='string')return null;var amt=parseInt(c.amount,10);var dt=startOfDay(new Date(String(c.date)+'T00:00:00'));if(!amt||isNaN(dt.getTime()))return null;var ex=parseInt(c.expected,10);return{name:c.name.slice(0,60),amount:amt,expected:ex>0?ex:amt,cur:CUR_LIST.indexOf(c.cur)>=0?c.cur:'TWD',date:dt}}).filter(Boolean);doneTodos=(d.doneTodos&&typeof d.doneTodos==='object'&&!Array.isArray(d.doneTodos))?d.doneTodos:{};trash=(Array.isArray(d.trash)?d.trash:[]).map(function(o,i){var s=sanitizeSub(o,i);if(!s)return null;var dd=startOfDay(new Date(String(o.deletedAt)+'T00:00:00'));s.deletedAt=isNaN(dd.getTime())?today():dd;if(Math.round((today()-s.deletedAt)/86400000)>30)return null;return s}).filter(Boolean);return true}catch(e){return false}}
 var hadStore=false;try{hadStore=!!localStorage.getItem(STORE_KEY)}catch(e){}
 if(!load()){save()}
+/* fresh start: if the stored list is only the old built-in samples (never edited, no charges), clear it so the app starts from zero */
+if(subs.length&&!charges.length&&subs.every(function(s){return s.isSample})){subs=[];trash=trash.filter(function(s){return !s.isSample});save()}
 var CYCLE_LABEL={monthly:'每月',yearly:'每年',weekly:'每週'};
 /* real brand logos (embedded base64 data URIs, from each brand's own site icon) */
 var BRAND_LOGOS=[
@@ -1495,8 +1506,12 @@ $('gmailSyncMode').addEventListener('change',function(){settings.gmailSyncMode=$
 $('gmailSyncTime').addEventListener('change',function(){var v=$('gmailSyncTime').value;if(!v)return;settings.gmailSyncTime=v;saveSettings();renderGmailStatus();renderGmailMain();showToast('同步時間已設定：每天 '+v)});
 /* ============ Real Gmail: Google sign-in (GIS), read-only scope, token kept only in this browser ============ */
 var GMAIL_SCOPE='https://www.googleapis.com/auth/gmail.readonly';
+/* built-in default Client ID (project Daykeep, public by design — no secret involved) */
+var BUILTIN_CLIENT_ID='411122426914-56gr79t7b686gqgcojunhrveg19nqqir.apps.googleusercontent.com';
 var gTokenClient=null,gAccessToken='',gRealScan=null;
-function gHasClient(){return !!(settings.gClientId&&String(settings.gClientId).trim())}
+function gOwnClientId(){return String(settings.gClientId||'').trim()}
+function gClientId(){return gOwnClientId()||BUILTIN_CLIENT_ID}
+function gHasClient(){return !!gClientId()}
 function gSetMode(real){
  var tr=$('gTabReal'),ts=$('gTabSim'),pr=$('gmailRealPane'),ps=$('gmailSimPane');if(!tr)return;
  tr.classList.toggle('active',real);ts.classList.toggle('active',!real);
@@ -1505,13 +1520,14 @@ function gSetMode(real){
 }
 $('gTabReal').addEventListener('click',function(){gSetMode(true)});
 $('gTabSim').addEventListener('click',function(){gSetMode(false)});
-$('btnSaveClient').addEventListener('click',function(){var v=$('gClientId').value.trim();settings.gClientId=v;gTokenClient=null;saveSettings();renderGmailReal();renderGmailStatus();showToast(v?'Client ID 已儲存（只存這支手機）':'Client ID 已清除')});
+$('btnSaveClient').addEventListener('click',function(){var v=$('gClientId').value.trim();settings.gClientId=v;gTokenClient=null;saveSettings();renderGmailReal();renderGmailStatus();showToast(v?'已改用你自己的 Client ID（只存這支手機）':'已清除，改回 App 內嵌的預設 Client ID')});
 function renderGmailReal(){
  var el=$('gmailRealMain');if(!el)return;
  var ci=$('gClientId');if(ci&&document.activeElement!==ci)ci.value=settings.gClientId||'';
+ var hint=$('gClientHint');if(hint)hint.textContent=gOwnClientId()?'目前登入用的是：你自己的 Client ID。':'目前登入用的是：App 內嵌的預設 Client ID。';
  if(gRealScan){el.innerHTML=scanResultsHTML(gRealScan);return}
- if(!gHasClient()){el.innerHTML='<div class="status-box">先在下方貼上你自己的 Google OAuth Client ID，才能連接你的 Gmail。只需設定一次，之後每次打開直接登入掃描。</div>';return}
- if(!settings.gmailReal){el.innerHTML='<button class="btn-start" id="btnGmailConnect" style="margin-top:2px">用 Google 登入並掃描我的 Gmail</button>';return}
+ if(!gHasClient()){el.innerHTML='<div class="status-box"><b>尚未連接</b>・請在下方貼上你自己的 Client ID 並儲存，這裡就會出現登入按鈕。</div>';return}
+ if(!settings.gmailReal){el.innerHTML='<button class="btn-start" id="btnGmailConnect" style="margin-top:2px">用 Google 登入</button><p class="note">登入並同意唯讀授權後，就會自動掃描你的 Gmail 找訂閱收據。</p>';return}
  el.innerHTML='<div class="status-box"><b>已連接</b>・'+esc(settings.gmailEmail||'')+'<br>上次同步：'+(settings.gmailSync?fmtDT(settings.gmailSync):'—')+'</div><button class="btn-ghost" id="btnGmailRealRescan">掃描新信（立刻同步）</button><button class="btn-ghost" id="btnGmailDisconnect">中斷連接（清除本機憑證）</button>';
 }
 function gFetch(path){return fetch('https://gmail.googleapis.com/gmail/v1/users/me'+path,{headers:{Authorization:'Bearer '+gAccessToken}}).then(function(r){if(!r.ok)throw new Error('gmail '+r.status);return r.json()})}
@@ -1544,13 +1560,13 @@ function runRealScan(opts){
   var mails=[],done=0,chain=Promise.resolve();
   ids.forEach(function(id){chain=chain.then(function(){return gFetch('/messages/'+id+'?format=full').then(function(d){mails.push(mailFromApi(d))}).catch(function(){}).then(function(){done++;var sf=$('realScanFill'),sl=$('realScanLine');if(sf)sf.style.width=Math.round(done/ids.length*100)+'%';if(sl)sl.textContent='正在分析第 '+done+' / '+ids.length+' 封信…'})})});
   return chain.then(function(){gRealScan={items:mails.map(function(m){return{m:m,c:classifyMail(m),st:'pending'}}),autoApply:!!opts.autoApply,real:true};finishRealScan()});
- }).catch(function(){var el2=$('gmailRealMain');if(el2)el2.innerHTML='<div class="status-box"><b>連接失敗</b>・請確認網路與授權狀態，再試一次。若持續失敗，檢查 Client ID 的「已授權的 JavaScript 來源」是否包含這個頁面的網址。</div>'});
+ }).catch(function(){var el2=$('gmailRealMain');if(el2)el2.innerHTML='<div class="status-box"><b>連接失敗</b>・請確認網路與授權狀態，再試一次。若你用的是自己的 Client ID，請檢查下方教學第 4 步：它的「已授權的 JavaScript 來源」是否包含這一頁的網址。</div>'});
 }
 function gEnsureToken(cb,silent){
  if(gAccessToken){cb();return}
  if(!window.google||!google.accounts||!google.accounts.oauth2){if(!silent)showToast('Google 登入元件尚未載入，請稍後再試');return}
  if(!gTokenClient){
-  gTokenClient=google.accounts.oauth2.initTokenClient({client_id:String(settings.gClientId).trim(),scope:GMAIL_SCOPE,callback:function(){},error_callback:function(){}});
+  gTokenClient=google.accounts.oauth2.initTokenClient({client_id:gClientId(),scope:GMAIL_SCOPE,callback:function(){},error_callback:function(){}});
  }
  gTokenClient.callback=function(resp){
   if(resp&&resp.access_token){gAccessToken=resp.access_token;
